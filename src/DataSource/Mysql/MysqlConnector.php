@@ -173,20 +173,16 @@ class MysqlConnector
             $this->pdo()->beginTransaction();
         }
         try {
+            // One atomic upsert, no SELECT … FOR UPDATE first: that read took a gap lock when the row
+            // did not exist yet, and two new tenants then deadlocked on their INSERTs (GraphCool#45).
             $quotedTenantId = $this->pdo()->quote($tenantId);
             $quotedKey = $this->pdo()->quote($key);
-            $where = 'WHERE `tenant_id` = '.$quotedTenantId.' AND `key` = '.$quotedKey;
-            $value = $this->pdo()->query('SELECT `value` FROM `increment` '.$where.' FOR UPDATE', PDO::FETCH_OBJ)->fetchColumn();
-            if ($value === false) {
-                $value = $min+1;
-                $this->pdo()->exec('INSERT INTO `increment` VALUES  (' . $quotedTenantId . ', ' . $quotedKey . ', ' . $value . ' )');
-            } else {
-                if ($value < $min) {
-                    $value = $min;
-                }
-                $value++;
-                $this->pdo()->exec('UPDATE `increment` SET `value` = ' . $value . ' ' . $where);
-            }
+            $this->pdo()->exec(
+                'INSERT INTO `increment` (`tenant_id`, `key`, `value`) VALUES (' . $quotedTenantId . ', ' . $quotedKey
+                . ', LAST_INSERT_ID(' . ($min + 1) . ')) ON DUPLICATE KEY UPDATE `value` = LAST_INSERT_ID(GREATEST(`value`, '
+                . $min . ') + 1)'
+            );
+            $value = (int)$this->pdo()->query('SELECT LAST_INSERT_ID()')->fetchColumn();
         } catch (PDOException $e) {
             ErrorHandler::sentryCapture($e);
             if ($transaction) {

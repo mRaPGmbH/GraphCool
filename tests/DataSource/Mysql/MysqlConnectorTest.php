@@ -147,85 +147,77 @@ class MysqlConnectorTest extends TestCase
         self::assertSame('c', $result);
     }
 
-    public function testIncrement(): void
+    private function incrementPdo(int $lastInsertId, bool $transaction, ?string &$sql): PDO
     {
         $statement = $this->createMock(PDOStatement::class);
         $statement->expects($this->once())
             ->method('fetchColumn')
-            ->willReturn(5);
+            ->willReturn((string)$lastInsertId);
 
         $mock = $this->createMock(PDO::class);
-        $mock->expects($this->once())
+        $mock->method('quote')->willReturnCallback(fn(string $value) => "'" . $value . "'");
+        $mock->expects($transaction ? $this->once() : $this->never())
             ->method('beginTransaction');
         $mock->expects($this->once())
-            ->method('query')
-            ->withAnyParameters()
-            ->willReturn($statement);
-        $mock->expects($this->once())
             ->method('exec')
-            ->withAnyParameters();
+            ->willReturnCallback(function (string $statementSql) use (&$sql) {
+                $sql = $statementSql;
+                return 1;
+            });
         $mock->expects($this->once())
+            ->method('query')
+            ->with('SELECT LAST_INSERT_ID()')
+            ->willReturn($statement);
+        $mock->expects($transaction ? $this->once() : $this->never())
             ->method('commit');
+        return $mock;
+    }
 
+    public function testIncrement(): void
+    {
+        $sql = null;
         $connector = new MysqlConnector();
-        $connector->setPdo($mock);
+        $connector->setPdo($this->incrementPdo(6, true, $sql));
 
-        $result = $connector->increment('1', 'key', 0);
-        self::assertSame(6, $result);
+        self::assertSame(6, $connector->increment('1', 'key', 0));
+        self::assertSame(
+            "INSERT INTO `increment` (`tenant_id`, `key`, `value`) VALUES ('1', 'key', LAST_INSERT_ID(1))"
+            . ' ON DUPLICATE KEY UPDATE `value` = LAST_INSERT_ID(GREATEST(`value`, 0) + 1)',
+            $sql
+        );
     }
 
     public function testIncrementMin(): void
     {
-        $statement = $this->createMock(PDOStatement::class);
-        $statement->expects($this->once())
-            ->method('fetchColumn')
-            ->willReturn(1);
-
-        $mock = $this->createMock(PDO::class);
-        $mock->expects($this->once())
-            ->method('beginTransaction');
-        $mock->expects($this->once())
-            ->method('query')
-            ->withAnyParameters()
-            ->willReturn($statement);
-        $mock->expects($this->once())
-            ->method('exec')
-            ->withAnyParameters();
-        $mock->expects($this->once())
-            ->method('commit');
-
+        $sql = null;
         $connector = new MysqlConnector();
-        $connector->setPdo($mock);
+        $connector->setPdo($this->incrementPdo(8, true, $sql));
 
-        $result = $connector->increment('1', 'key', 7);
-        self::assertSame(8, $result);
+        self::assertSame(8, $connector->increment('1', 'key', 7));
+        self::assertStringContainsString('LAST_INSERT_ID(8))', $sql);
+        self::assertStringContainsString('LAST_INSERT_ID(GREATEST(`value`, 7) + 1)', $sql);
     }
 
-    public function testIncrementNew(): void
+    public function testIncrementDoesNotLockAMissingRowFirst(): void
     {
-        $statement = $this->createMock(PDOStatement::class);
-        $statement->expects($this->once())
-            ->method('fetchColumn')
-            ->willReturn(false);
-
-        $mock = $this->createMock(PDO::class);
-        $mock->expects($this->once())
-            ->method('beginTransaction');
-        $mock->expects($this->once())
-            ->method('query')
-            ->withAnyParameters()
-            ->willReturn($statement);
-        $mock->expects($this->once())
-            ->method('exec')
-            ->withAnyParameters();
-        $mock->expects($this->once())
-            ->method('commit');
-
+        // GraphCool#45: SELECT … FOR UPDATE on a missing row took a gap lock, and two new tenants
+        // deadlocked on their INSERTs. The increment must be a single upsert.
+        $sql = null;
         $connector = new MysqlConnector();
-        $connector->setPdo($mock);
+        $connector->setPdo($this->incrementPdo(1, true, $sql));
 
-        $result = $connector->increment('1', 'key');
-        self::assertSame(1, $result);
+        $connector->increment('new-tenant', 'Customer.customer_number');
+        self::assertStringNotContainsString('FOR UPDATE', $sql);
+        self::assertStringContainsString('ON DUPLICATE KEY UPDATE', $sql);
+    }
+
+    public function testIncrementInsideCallersTransaction(): void
+    {
+        $sql = null;
+        $connector = new MysqlConnector();
+        $connector->setPdo($this->incrementPdo(3, false, $sql));
+
+        self::assertSame(3, $connector->increment('1', 'history', 0, false));
     }
 
     public function testIncrementError(): void
@@ -233,10 +225,11 @@ class MysqlConnectorTest extends TestCase
         $this->expectException(RuntimeException::class);
 
         $mock = $this->createMock(PDO::class);
+        $mock->method('quote')->willReturnCallback(fn(string $value) => "'" . $value . "'");
         $mock->expects($this->once())
             ->method('beginTransaction');
         $mock->expects($this->once())
-            ->method('query')
+            ->method('exec')
             ->willThrowException(new PDOException('test'));
         $mock->expects($this->once())
             ->method('rollback');
