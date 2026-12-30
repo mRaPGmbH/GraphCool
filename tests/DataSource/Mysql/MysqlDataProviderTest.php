@@ -40,7 +40,7 @@ class MysqlDataProviderTest extends TestCase
             ->willReturn([(object)['id'=>'y5']]);
         $mock->expects($this->exactly(3))
             ->method('fetchColumn')
-            ->withAnyParameters()
+            ->with(self::anything(), self::logicalNot(self::containsEqual('date'))) // count has no ORDER BY join
             ->willReturn('1');
         $mock->expects($this->never())
             ->method('fetch');
@@ -74,7 +74,7 @@ class MysqlDataProviderTest extends TestCase
             'total' => 1
         ];
         foreach ([Result::DEFAULT, Result::WITH_TRASHED, Result::ONLY_SOFT_DELETED] as $resultType) {
-            $result = $provider->findNodes('a12f', 'DummyModel', ['where' => ['column' => 'last_name', 'operator' => '=', 'value' => 'b'], 'result' => $resultType]);
+            $result = $provider->findNodes('a12f', 'DummyModel', ['where' => ['column' => 'last_name', 'operator' => '=', 'value' => 'b'], 'orderBy' => [['field' => 'date']], 'result' => $resultType]);
             self::assertEquals($expected, $result->paginatorInfo, 'Pagination Info does not match expectation for ' . $resultType);
             self::assertEquals([$node], ($result->data)(), 'Data does not match expectation for ' . $resultType);
         }
