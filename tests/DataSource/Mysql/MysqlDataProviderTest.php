@@ -419,13 +419,13 @@ class MysqlDataProviderTest extends TestCase
         $writerMock = $this->createMock(MysqlNodeWriter::class);
         $writerMock->expects($this->once())
             ->method('updateMany')
-            ->withAnyParameters()
+            ->with('a12f', 'DummyModel', ['y5'], [])
             ->willReturn($expected);
 
         $mock = $this->createMock(MysqlConnector::class);
         $mock->expects($this->once())
             ->method('fetchAll')
-            ->withAnyParameters()
+            ->with(self::stringContains('LIMIT 0, ' . PHP_INT_MAX))
             ->willReturn([(object)['id' => 'y5']]);
 
         Mysql::setConnector($mock);
