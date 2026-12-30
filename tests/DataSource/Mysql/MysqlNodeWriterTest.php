@@ -87,6 +87,26 @@ class MysqlNodeWriterTest extends TestCase
         $writer->updateMany('hc132', 'DummyModel', ['asdf123123'], $data);
     }
 
+    public function testUpdateManyOnlyUpdatesGivenIdsInBatches(): void
+    {
+        require_once($this->dataPath().'/app/Models/DummyModel.php');
+        $ids = array_map(static fn(int $i) => 'id' . $i, range(1, 501));
+
+        $batches = [];
+        $mock = $this->createMock(MysqlConnector::class);
+        $mock->method('execute')->willReturnCallback(function (string $sql, array $params) use ($ids, &$batches) {
+            self::assertStringContainsString('`node`.`tenant_id` = :p1 AND (`node`.`id` IN (:p', $sql);
+            $batches[] = array_values(array_intersect($params, $ids));
+            return 1;
+        });
+        Mysql::setConnector($mock);
+
+        $result = (new MysqlNodeWriter())->updateMany('hc132', 'DummyModel', $ids, ['last_name' => 'changed']);
+
+        self::assertSame(array_chunk($ids, 500), $batches);
+        self::assertSame(501, $result->updated_rows);
+    }
+
     public function testUpdateManyError(): void
     {
         require_once($this->dataPath().'/app/Models/DummyModel.php');
