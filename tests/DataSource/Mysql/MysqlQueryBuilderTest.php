@@ -565,6 +565,34 @@ class MysqlQueryBuilderTest extends TestCase
         self::assertSame($expected, $params);
     }
 
+    public function testCountSqlSkipsOrderByJoins(): void
+    {
+        require_once($this->dataPath().'/app/Models/DummyModel.php');
+        $builder = MysqlQueryBuilder::forModel(new DummyModel(), 'DummyModel');
+        $builder->select(['id'])->orderBy([['field' => 'last_name', 'order' => 'ASC']]);
+
+        self::assertStringContainsString('LEFT JOIN `node_property` AS `node_last_name`', $builder->toSql());
+        self::assertStringNotContainsString('JOIN', $builder->toCountSql());
+        self::assertSame([':p0' => 'DummyModel', ':p1' => 'last_name'], $builder->getParameters());
+        self::assertSame([':p0' => 'DummyModel'], $builder->getCountParameters());
+    }
+
+    public function testCountSqlKeepsJoinUsedByWhereAndOrderBy(): void
+    {
+        require_once($this->dataPath().'/app/Models/DummyModel.php');
+        $where = ['column' => 'last_name', 'operator' => '=', 'value' => 'Huber'];
+        $orderBy = [['field' => 'last_name', 'order' => 'ASC']];
+
+        $builders = [
+            MysqlQueryBuilder::forModel(new DummyModel(), 'DummyModel')->where($where)->orderBy($orderBy),
+            MysqlQueryBuilder::forModel(new DummyModel(), 'DummyModel')->orderBy($orderBy)->where($where),
+        ];
+        foreach ($builders as $builder) {
+            self::assertStringContainsString('LEFT JOIN `node_property` AS `node_last_name`', $builder->toCountSql());
+            self::assertSame($builder->getParameters(), $builder->getCountParameters());
+        }
+    }
+
     public function testCountSql(): void
     {
         require_once($this->dataPath().'/app/Models/DummyModel.php');

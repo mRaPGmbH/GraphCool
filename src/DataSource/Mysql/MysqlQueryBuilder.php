@@ -36,6 +36,8 @@ class MysqlQueryBuilder
     protected string $whereMode = 'AND';
     /** @var string[] */
     protected array $joins = [];
+    /** @var string[] joins that only serve ORDER BY: join name => its parameter key */
+    protected array $orderOnlyJoins = [];
     protected string $groupBy = '';
     protected string $sql;
 
@@ -185,7 +187,7 @@ class MysqlQueryBuilder
         return $key;
     }
 
-    protected function join(string $property): string
+    protected function join(string $property, bool $forOrderBy = false): string
     {
         if (str_starts_with($property, '_')) {
             $name = '`edge' . $property . '`';
@@ -195,6 +197,9 @@ class MysqlQueryBuilder
             $name = '`node_' . $property . '`';
             $base = 'node';
         }
+        if (!$forOrderBy) {
+            unset($this->orderOnlyJoins[$name]);
+        }
         if (!isset($this->joins[$name])) {
             $join = 'LEFT JOIN `' . $base . '_property` AS ' . $name . ' ON (';
             $join .= match ($base) {
@@ -202,10 +207,14 @@ class MysqlQueryBuilder
                 'edge' => $name . '.`parent_id` = `edge`.`parent_id` AND ' . $name . '.`child_id` = `edge`.`child_id` '
             };
             //if (!is_null($property)) {
-                $join .= ' AND ' . $name . '.`property` = ' . $this->parameter($property);
+                $parameterKey = $this->parameter($property);
+                $join .= ' AND ' . $name . '.`property` = ' . $parameterKey;
             //}
             $join .= ' AND ' . $name . '.`deleted_at` IS NULL)';
             $this->joins[$name] = $join;
+            if ($forOrderBy) {
+                $this->orderOnlyJoins[$name] = $parameterKey;
+            }
         }
         return $name;
     }
@@ -257,7 +266,7 @@ class MysqlQueryBuilder
             if (in_array($field, $this->getBaseColumns())) {
                 $this->orderBys[] = $this->fieldName($field) . ' ' . $order;
             } else {
-                $join = $this->join($field);
+                $join = $this->join($field, true);
                 $this->orderBys[] = $join . '.`value_int` ' . $order;
                 $this->orderBys[] = $join . '.`value_float` ' . $order;
                 $this->orderBys[] = $join . '.`value_string` ' . $order;
@@ -544,17 +553,25 @@ class MysqlQueryBuilder
     protected function createSql(): string
     {
         if (!isset($this->sql)) {
-            sort($this->where); // sort to optimize statement re-use
-            sort($this->whereOr);
-            $this->sql = 'FROM `' . $this->name . '` ';
-            $this->sql .= implode(' ', $this->joins);
-            $this->sql .= ' WHERE ' . implode(' AND ', $this->where);
-            if (count($this->whereOr) > 0) {
-                $this->sql .= ' AND (' . implode(' ' . $this->whereMode . ' ', $this->whereOr) . ')';
-            }
-            $this->sql .= $this->resultType;
+            $this->sql = $this->createSqlWithJoins($this->joins);
         }
         return $this->sql;
+    }
+
+    /**
+     * @param string[] $joins
+     */
+    protected function createSqlWithJoins(array $joins): string
+    {
+        sort($this->where); // sort to optimize statement re-use
+        sort($this->whereOr);
+        $sql = 'FROM `' . $this->name . '` ';
+        $sql .= implode(' ', $joins);
+        $sql .= ' WHERE ' . implode(' AND ', $this->where);
+        if (count($this->whereOr) > 0) {
+            $sql .= ' AND (' . implode(' ' . $this->whereMode . ' ', $this->whereOr) . ')';
+        }
+        return $sql . $this->resultType;
     }
 
     protected function toUpdateSql(): string
@@ -663,9 +680,22 @@ class MysqlQueryBuilder
         return array_merge($this->parameters, $this->updateParameters);
     }
 
+    /**
+     * Leaves out the joins that only serve ORDER BY: they match at most one row per node, so they never
+     * change the count, but cost one random read per node of the tenant. Run it with getCountParameters().
+     */
     public function toCountSql(): string
     {
-        return 'SELECT count(DISTINCT `node`.`id`) ' . $this->createSql();
+        return 'SELECT count(DISTINCT `node`.`id`) '
+            . $this->createSqlWithJoins(array_diff_key($this->joins, $this->orderOnlyJoins));
+    }
+
+    /**
+     * @return mixed[]
+     */
+    public function getCountParameters(): array
+    {
+        return array_diff_key($this->parameters, array_flip($this->orderOnlyJoins));
     }
 
 }
