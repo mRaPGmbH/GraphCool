@@ -255,7 +255,7 @@ class MysqlDataProvider implements DataProvider
             $updateData = $data['data'] ?? [];
             $resultType = $data['result'] ?? Result::DEFAULT;
             $this->checkNull($model, $updateData);
-            $ids = $this->getIdsForWhere($model, $name, $tenantId, $data, $resultType)->ids;
+            $ids = $this->getIdsForWhere($model, $name, $tenantId, $data, $resultType, limit: PHP_INT_MAX)->ids;
             $result = Mysql::nodeWriter()->updateMany($tenantId, $name, $ids, $updateData);
 
             $model->afterBulkUpdate($this->getClosure($tenantId, $name, $ids, $resultType));

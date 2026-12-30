@@ -162,16 +162,16 @@ class MysqlNodeWriter
         // TODO: $updates = $model->beforeUpdate($updates); <- beforeUpdate has to be free of individual (single-entity) stuff
         Mysql::edgeWriter()->updateEdges($tenantId, $name, $ids, $updateData);
 
-        $query = MysqlQueryBuilder::forModel($model, $name)
-            ->tenant($tenantId)
-            ->update($updates)
-            ->where($data['where'] ?? null)
-            ->withTrashed(); // TODO: should this depend on $resultType?
+        foreach (array_chunk($ids, 500) as $batch) {
+            $query = MysqlQueryBuilder::forModel($model, $name)
+                ->tenant($tenantId)
+                ->update($updates)
+                ->where(['column' => 'id', 'operator' => 'IN', 'value' => $batch]);
+            Mysql::execute($query->toSql(), $query->getUpdateParameters());
+        }
 
         $result = new stdClass();
-        $result->updated_rows = (int)Mysql::fetchColumn($query->toCountSql(), $query->getParameters());
-        Mysql::execute($query->toSql(), $query->getUpdateParameters());
-
+        $result->updated_rows = count($ids);
         return $result;
     }
 
