@@ -92,14 +92,15 @@ class MysqlMigration
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4';
         Mysql::executeRaw($sql);
 
+        // Search is LIKE '%…%' over all texts of one tenant. tenant_id leads the primary key so that
+        // these rows are stored together. Existing tables need the manual ALTER from GraphCool#52.
         $sql = 'CREATE TABLE IF NOT EXISTS `fulltext` (
             `node_id` char(36) NOT NULL,
             `tenant_id` char(255) NOT NULL,
             `model` char(255) NOT NULL,
             `text` longtext NOT NULL,
-            PRIMARY KEY (`node_id`),
-            INDEX `tenant_id_model` (`tenant_id`, `model`),
-            FULLTEXT KEY `text` (`text`),
+            PRIMARY KEY (`tenant_id`, `node_id`),
+            UNIQUE KEY `node_id` (`node_id`),
             CONSTRAINT `fulltext_ibfk_1` FOREIGN KEY (`node_id`) REFERENCES `node` (`id`) ON DELETE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4';
         Mysql::executeRaw($sql);

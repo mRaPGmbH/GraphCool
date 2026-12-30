@@ -7,6 +7,7 @@ namespace Mrap\GraphCool\DataSource\Mysql;
 use Mrap\GraphCool\DataSource\FullTextIndexProvider;
 use Mrap\GraphCool\Utils\ClassFinder;
 use Mrap\GraphCool\Utils\ErrorHandler;
+use Mrap\GraphCool\Utils\StopWatch;
 use Throwable;
 use function Mrap\GraphCool\model;
 
@@ -50,28 +51,17 @@ class MysqlFullTextIndexProvider implements FullTextIndexProvider
 
     public function search(string $tenantId, string $searchString): array
     {
-        $parts = [];
         $where = ['tenant_id = ' . Mysql::getPdo()->quote($tenantId)];
         foreach ($this->split($searchString) as $part) {
-            /*
-            if (mb_strlen($part) > 3) {
-                $parts[] = '+' . $part . '*';
-            } else {
-            */
-                $where[] = '`text` LIKE ' . Mysql::getPdo()->quote('%' . $part . '%');
-            //}
+            $where[] = '`text` LIKE ' . Mysql::getPdo()->quote('%' . $part . '%');
         }
-        /*
-        if (count($parts) > 0) {
-            $where[] = 'MATCH(`text`) AGAINST(' . Mysql::getPdo()->quote(implode(' ', $parts)) . ' IN BOOLEAN MODE)';
-        }
-        */
         if (count($where) === 0) {
             return [];
         }
 
         $result = [];
         $sql = 'SELECT `node_id` FROM `fulltext` WHERE ' . implode(' AND ', $where);
+        StopWatch::start('SQL');
         try {
             foreach (Mysql::getPdo()->query($sql)->fetchAll(\PDO::FETCH_OBJ) as $row) {
                 $result[] = $row->node_id;
@@ -79,6 +69,8 @@ class MysqlFullTextIndexProvider implements FullTextIndexProvider
         } catch (Throwable $e) {
             $new = new \Exception('Fulltext search SQL failed: ' . $sql, 0, $e);
             ErrorHandler::sentryCapture($new);
+        } finally {
+            StopWatch::stop('SQL');
         }
         return $result;
     }
