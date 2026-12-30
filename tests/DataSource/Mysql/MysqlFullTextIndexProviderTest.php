@@ -6,6 +6,7 @@ use Mrap\GraphCool\DataSource\Mysql\Mysql;
 use Mrap\GraphCool\DataSource\Mysql\MysqlConnector;
 use Mrap\GraphCool\DataSource\Mysql\MysqlFullTextIndexProvider;
 use Mrap\GraphCool\Tests\TestCase;
+use Mrap\GraphCool\Utils\StopWatch;
 use PDO;
 use PDOStatement;
 
@@ -72,10 +73,12 @@ class MysqlFullTextIndexProviderTest extends TestCase
             ->willReturn($mockPdo);
         Mysql::setConnector($mockConnector);
 
+        StopWatch::reset();
         $provider = new MysqlFullTextIndexProvider();
         $result = $provider->search('1', 'search words');
 
         self::assertSame(['found-id'], $result);
+        self::assertSame(1, StopWatch::get()['SQL']['count'], 'search must show up in the slow_query timings');
     }
 
 }

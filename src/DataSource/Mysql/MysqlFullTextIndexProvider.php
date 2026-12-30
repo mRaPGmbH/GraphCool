@@ -7,6 +7,7 @@ namespace Mrap\GraphCool\DataSource\Mysql;
 use Mrap\GraphCool\DataSource\FullTextIndexProvider;
 use Mrap\GraphCool\Utils\ClassFinder;
 use Mrap\GraphCool\Utils\ErrorHandler;
+use Mrap\GraphCool\Utils\StopWatch;
 use Throwable;
 use function Mrap\GraphCool\model;
 
@@ -72,6 +73,7 @@ class MysqlFullTextIndexProvider implements FullTextIndexProvider
 
         $result = [];
         $sql = 'SELECT `node_id` FROM `fulltext` WHERE ' . implode(' AND ', $where);
+        StopWatch::start('SQL');
         try {
             foreach (Mysql::getPdo()->query($sql)->fetchAll(\PDO::FETCH_OBJ) as $row) {
                 $result[] = $row->node_id;
@@ -79,6 +81,8 @@ class MysqlFullTextIndexProvider implements FullTextIndexProvider
         } catch (Throwable $e) {
             $new = new \Exception('Fulltext search SQL failed: ' . $sql, 0, $e);
             ErrorHandler::sentryCapture($new);
+        } finally {
+            StopWatch::stop('SQL');
         }
         return $result;
     }
