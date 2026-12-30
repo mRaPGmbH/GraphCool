@@ -563,6 +563,9 @@ class MysqlQueryBuilder
         $sql .= implode(' ', $this->joins);
         $sql .= ' SET ' . implode(', ', $this->columns);
         $sql .= ' WHERE ' . implode(' AND ', $this->where);
+        if (count($this->whereOr) > 0) {
+            $sql .= ' AND (' . implode(' ' . $this->whereMode . ' ', $this->whereOr) . ')';
+        }
         return $sql;
     }
 
