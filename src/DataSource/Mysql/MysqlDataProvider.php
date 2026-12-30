@@ -131,7 +131,7 @@ class MysqlDataProvider implements DataProvider
     {
         $model = model($name);
         $query = MysqlQueryBuilder::forModel($model, $name)->tenant($tenantId);
-        return (int)Mysql::fetchColumn($query->toCountSql(), $query->getParameters());
+        return (int)Mysql::fetchColumn($query->toCountSql(), $query->getCountParameters());
     }
 
 
@@ -647,7 +647,7 @@ class MysqlDataProvider implements DataProvider
         if ($limit === null) {
             $total = count($ids);
         } else {
-            $total = (int)Mysql::fetchColumn($query->toCountSql(), $query->getParameters());
+            $total = (int)Mysql::fetchColumn($query->toCountSql(), $query->getCountParameters());
         }
 
         return (object)[
@@ -679,7 +679,7 @@ class MysqlDataProvider implements DataProvider
                 if ($id !== null) {
                     $query->where(['column' => 'id', 'operator' => '!=', 'value' => $id]);
                 }
-                $total = (int)Mysql::fetchColumn($query->toCountSql(), $query->getParameters());
+                $total = (int)Mysql::fetchColumn($query->toCountSql(), $query->getCountParameters());
                 if ($total >= 1) {
                     throw new Error(
                         'Property "' . $key . '" must be unique, but value "' . (string)$data[$key] . '" already exists.'

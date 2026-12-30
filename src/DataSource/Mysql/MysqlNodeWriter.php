@@ -169,7 +169,7 @@ class MysqlNodeWriter
             ->withTrashed(); // TODO: should this depend on $resultType?
 
         $result = new stdClass();
-        $result->updated_rows = (int)Mysql::fetchColumn($query->toCountSql(), $query->getParameters());
+        $result->updated_rows = (int)Mysql::fetchColumn($query->toCountSql(), $query->getCountParameters());
         Mysql::execute($query->toSql(), $query->getUpdateParameters());
 
         return $result;

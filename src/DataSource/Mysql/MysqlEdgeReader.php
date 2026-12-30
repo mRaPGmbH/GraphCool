@@ -75,7 +75,7 @@ class MysqlEdgeReader
             'NONTRASHED_EDGES_OF_ANY_NODES' => $query->nontrashedEdgesOfAnyNodes(),
             default => null
         };
-        $total = (int)Mysql::fetchColumn($query->toCountSql(), $query->getParameters());
+        $total = (int)Mysql::fetchColumn($query->toCountSql(), $query->getCountParameters());
 
         $edges = Mysql::fetchAll($query->toSql(), $query->getParameters());
         foreach ($edges as $edge) {
@@ -149,7 +149,7 @@ class MysqlEdgeReader
         };
         //throw new Error($query->toSql());
         StopWatch::start('related count');
-        $total = (int)Mysql::fetchColumn($query->toCountSql(), $query->getParameters());
+        $total = (int)Mysql::fetchColumn($query->toCountSql(), $query->getCountParameters());
         StopWatch::stop('related count');
 
         $idGroups = [];
