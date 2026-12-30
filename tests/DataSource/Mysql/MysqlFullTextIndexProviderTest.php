@@ -8,6 +8,7 @@ use Mrap\GraphCool\DataSource\Mysql\MysqlFullTextIndexProvider;
 use Mrap\GraphCool\Tests\TestCase;
 use Mrap\GraphCool\Utils\StopWatch;
 use PDO;
+use PDOException;
 use PDOStatement;
 
 class MysqlFullTextIndexProviderTest extends TestCase
@@ -79,6 +80,27 @@ class MysqlFullTextIndexProviderTest extends TestCase
 
         self::assertSame(['found-id'], $result);
         self::assertSame(1, StopWatch::get()['SQL']['count'], 'search must show up in the slow_query timings');
+    }
+
+    public function testSearchFailure(): void
+    {
+        $mockPdo = $this->createMock(PDO::class);
+        $mockPdo->expects($this->once())
+            ->method('query')
+            ->willThrowException(new PDOException('query failed'));
+
+        $mockConnector = $this->createMock(MysqlConnector::class);
+        $mockConnector->expects($this->atLeastOnce())
+            ->method('pdo')
+            ->willReturn($mockPdo);
+        Mysql::setConnector($mockConnector);
+
+        StopWatch::reset();
+        $provider = new MysqlFullTextIndexProvider();
+        $result = $provider->search('1', 'search words');
+
+        self::assertSame([], $result);
+        self::assertSame(1, StopWatch::get()['SQL']['count'], 'a failed search must be timed too');
     }
 
 }

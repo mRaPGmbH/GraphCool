@@ -93,7 +93,7 @@ class MysqlMigration
         Mysql::executeRaw($sql);
 
         // Search is LIKE '%…%' over all texts of one tenant. tenant_id leads the primary key so that
-        // these rows are stored together; keyed by the random node_id, each row was its own page read.
+        // these rows are stored together. Existing tables need the manual ALTER from GraphCool#52.
         $sql = 'CREATE TABLE IF NOT EXISTS `fulltext` (
             `node_id` char(36) NOT NULL,
             `tenant_id` char(255) NOT NULL,
